@@ -7,6 +7,8 @@
  *                 pread(fd, buf, n, addr)              card -> host DMA from Avalon address addr
  *   DDR4 channel A is at Avalon address 0x2_0000_0000, channel B at 0x4_0000_0000 (2 GiB each). addr and n must be
  *   multiples of 64. MSIs (accelerator interrupt and DMA completions) are counted in /proc/interrupts ("cv3dma").
+ *                 ioctl CV3_WAIT_IRQ                   sleep until the MSI count differs from `count` or `timeout_ms`
+ *                                                      passes; returns the count (the host then reads its status)
  *
  * DMA: the PCIe hard IP's descriptor controller (BAR0), programmed as in the repository's linux/driver/altera_dma.c
  * (Intel's example driver): a table of 128 descriptors in host memory; writing a descriptor's index to the last
@@ -18,6 +20,8 @@
 #include <linux/miscdevice.h>
 #include <linux/fs.h>
 #include <linux/uaccess.h>
+#include <linux/wait.h>
+#include <linux/atomic.h>
 #include <linux/dma-mapping.h>
 #include <linux/interrupt.h>
 #include <linux/mutex.h>
@@ -51,6 +55,12 @@ struct cv3_reg {
 #define CV3_READ_REG  _IOWR('a', 1, struct cv3_reg)
 #define CV3_WRITE_REG _IOW('a', 2, struct cv3_reg)
 
+struct cv3_wait {
+	__u32 count;              /* in: the MSI count the caller has seen; out: the count now */
+	__u32 timeout_ms;         /* in: 0 = return at once */
+};
+#define CV3_WAIT_IRQ  _IOWR('a', 3, struct cv3_wait)
+
 struct desc {
 	__le32 src_low, src_high, dst_low, dst_high, ctl_len;
 	__le32 reserved[3];
@@ -79,13 +89,19 @@ struct cv3 {
 	struct mutex lock;
 	struct miscdevice misc;
 	bool irq;
+	atomic_t n_irq;           /* MSIs received */
+	wait_queue_head_t irq_wq;
 };
 
 static struct cv3 *card;
 
 static irqreturn_t cv3_isr(int irq, void *data)
 {
-	return IRQ_HANDLED;   /* counted by the kernel in /proc/interrupts */
+	struct cv3 *c = data;
+
+	atomic_inc(&c->n_irq);   /* also counted by the kernel in /proc/interrupts */
+	wake_up_interruptible(&c->irq_wq);
+	return IRQ_HANDLED;
 }
 
 /* one descriptor: n bytes between host bus address `host` and Avalon address `avl` */
@@ -177,6 +193,21 @@ static long cv3_ioctl(struct file *f, unsigned int cmd, unsigned long arg)
 	struct cv3 *c = card;
 	struct cv3_reg r;
 
+	if (cmd == CV3_WAIT_IRQ) {
+		struct cv3_wait w;
+		long t;
+
+		if (copy_from_user(&w, (void __user *)arg, sizeof(w)))
+			return -EFAULT;
+		if (!c->irq)
+			return -ENODEV;
+		t = wait_event_interruptible_timeout(c->irq_wq, (u32)atomic_read(&c->n_irq) != w.count,
+						     msecs_to_jiffies(w.timeout_ms));
+		if (t < 0)
+			return t;    /* a signal */
+		w.count = atomic_read(&c->n_irq);
+		return copy_to_user((void __user *)arg, &w, sizeof(w)) ? -EFAULT : 0;
+	}
 	if (cmd != CV3_READ_REG && cmd != CV3_WRITE_REG)
 		return -ENOTTY;
 	if (copy_from_user(&r, (void __user *)arg, sizeof(r)))
@@ -220,6 +251,7 @@ static int cv3_probe(struct pci_dev *pdev, const struct pci_device_id *id)
 		return -ENOMEM;
 	c->pdev = pdev;
 	mutex_init(&c->lock);
+	init_waitqueue_head(&c->irq_wq);
 	ret = pcim_enable_device(pdev);
 	if (ret)
 		return ret;

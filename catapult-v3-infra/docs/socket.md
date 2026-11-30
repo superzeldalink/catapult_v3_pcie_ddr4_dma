@@ -8,7 +8,7 @@ The shell has one socket, instance `accel_0`. Any Platform Designer component wi
 | `reset_n` | reset sink, active low | | synchronous to `clock` (`accel_rst`); released after PCIe is up, both DDR4 controllers calibrate and the PLL locks |
 | `csr` | Avalon-MM slave | 32-bit data, 10-bit word address (4 KiB) | at BAR4 + `0x80000`; fixed read latency 1 (`readdatavalid`), no wait states needed |
 | `m_ddr_a*`, `m_ddr_b*` | Avalon-MM masters, any number per channel | 512-bit data, 32-bit byte address, `burstcount` 7 bits | every master whose name starts with `m_ddr_a` goes to DDR4 channel A, `m_ddr_b` to B (several on one channel are arbitrated); from address 0 (2 GiB of memory each); 64-byte aligned addresses, bursts of 1 … 64 beats; in `clock` (the shell crosses to the DDR4 clocks). Writes have no response: to know that writes have landed, read back through the same master (reads after writes on one master return after them) |
-| `irq` | interrupt sender, active high | 1 | a rising edge becomes one PCIe MSI (`accel_msi`); edges while an MSI is pending or MSI is disabled merge into one, so the host reads the accelerator's status after an MSI |
+| `irq` | interrupt sender, active high | 1 | a rising edge becomes one PCIe MSI (`accel_msi`); edges while an MSI is pending or MSI is disabled merge into one, so the host reads the accelerator's status after an MSI; `CV3_WAIT_IRQ` (driver) sleeps until the next MSI |
 
 The host reaches the same DDR4 by DMA (`host/`): channel A at host DMA address `0x2_0000_0000`, channel B at
 `0x4_0000_0000`.

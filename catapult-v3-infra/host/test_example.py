@@ -5,7 +5,7 @@
 ID and SCRATCH, refused jobs, then random copies A->A, A->B, B->A, B->B (64 B ... 1 MiB): the source is
 written by DMA with random data, the copy runs on the card, the destination is read back by DMA and compared byte for
 byte, CHECKSUM against the host's sum. Every fourth copy runs with IRQ_EN and must raise exactly one MSI, every other
-copy none (/proc/interrupts, counted around the copy alone: the driver's own DMA transfers raise MSIs too). Prints "TEST cv3_example_card PASS|FAIL ..." and the copy bandwidth.
+copy none (/proc/interrupts and CV3_WAIT_IRQ, counted around the copy alone: the driver's own DMA transfers raise MSIs too). Prints "TEST cv3_example_card PASS|FAIL ..." and the copy bandwidth.
 """
 from __future__ import annotations
 
@@ -62,14 +62,13 @@ def main() -> int:
             irq = j % 4 == 3
             data = rng.randbytes(n)
             card.write_mem(sch, src, data)
-            msi0 = msi_count()
+            msi0, c0 = msi_count(), card.irq_count()
             st = copy(card, sch, dch, src, dst, n, irq)
-            if irq:
-                time.sleep(0.01)
+            c1 = card.wait_irq(c0, 1000) if irq else card.irq_count()    # CV3_WAIT_IRQ sleeps until the MSI
             got_msi = msi_count() - msi0
             msis += got_msi
-            if got_msi != int(irq):
-                errors.append(f"job {j}: {got_msi} MSIs, expected {int(irq)}")
+            if got_msi != int(irq) or c1 - c0 != int(irq):
+                errors.append(f"job {j}: {got_msi} MSIs ({c1 - c0} by CV3_WAIT_IRQ), expected {int(irq)}")
             if st & 0x7 != 0x2:
                 errors.append(f"job {j}: STATUS {st:#x}")
             want = sum(struct.unpack(f"<{n // 4}I", data)) & 0xFFFFFFFF

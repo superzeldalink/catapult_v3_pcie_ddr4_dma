@@ -19,6 +19,7 @@ import struct
 DEV = "/dev/cv3dma0"
 IOC_WRITE_REG = 0x40086102      # _IOW('a', 2, struct {u32 offset; u32 value})
 IOC_READ_REG = 0xC0086101       # _IOWR('a', 1, ...)
+IOC_WAIT_IRQ = 0xC0086103       # _IOWR('a', 3, struct {u32 count; u32 timeout_ms})
 CSR_BASE = 0x80000
 CHANNEL = {"A": 0x2_0000_0000, "B": 0x4_0000_0000}
 CHANNEL_BYTES = 2 << 30
@@ -56,6 +57,16 @@ class Card:
                 raise IOError(f"short DMA read at {a + len(out):#x}")
             out += chunk
         return bytes(out)
+
+    def wait_irq(self, count: int, timeout_ms: int = 1000) -> int:
+        """Sleep until the driver's MSI count differs from `count` (or the timeout); returns the count. Every MSI
+        (the accelerator's and the DMA completions) counts, so read the accelerator's status after it returns."""
+        out = fcntl.ioctl(self.fd, IOC_WAIT_IRQ, struct.pack("II", count & 0xFFFFFFFF, timeout_ms))
+        return struct.unpack("II", out)[0]
+
+    def irq_count(self) -> int:
+        """The driver's MSI count now (a wait with no timeout)."""
+        return self.wait_irq(0xFFFFFFFF, 0)
 
     def close(self) -> None:
         os.close(self.fd)
