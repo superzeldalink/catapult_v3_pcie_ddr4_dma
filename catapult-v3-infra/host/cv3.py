@@ -1,7 +1,7 @@
 """cv3: host access to a Catapult v3 card running the catapult-v3-infra shell (docs/socket.md).
 
     from cv3 import Card
-    card = Card()                          # /dev/a10dma0
+    card = Card()                          # /dev/cv3dma0 (driver/cv3dma.c)
     card.write_reg(0x04, 0x1234)           # accelerator register (byte offset in its csr window)
     card.write_mem("A", 0x1000, data)      # DMA into DDR4 channel A at byte address 0x1000
     data = card.read_mem("B", 0, 4096)     # DMA out of channel B
@@ -16,7 +16,7 @@ import fcntl
 import os
 import struct
 
-DEV = "/dev/a10dma0"
+DEV = "/dev/cv3dma0"
 IOC_WRITE_REG = 0x40086102      # _IOW('a', 2, struct {u32 offset; u32 value})
 IOC_READ_REG = 0xC0086101       # _IOWR('a', 1, ...)
 CSR_BASE = 0x80000
@@ -67,7 +67,7 @@ class Card:
         self.close()
 
 
-def msi_count(name: str = "a10dma") -> int:
+def msi_count(name: str = "cv3dma") -> int:
     """Interrupts the driver has taken so far (/proc/interrupts, all CPUs)."""
     total = 0
     with open("/proc/interrupts") as f:

@@ -6,7 +6,7 @@ two 72-bit DDR4 channels, host DMA.
 | Folder | What it is |
 |---|---|
 | `quartus/`, `linux/`, `windows/` | The original reference design: Intel's PCIe AVMM DMA example ported to the card (Quartus Prime 20.1), its Linux driver and Windows test tools |
-| [`catapult-v3-infra/`](catapult-v3-infra/README.md) | **Catapult v3 infrastructure** (Quartus Prime Pro 25.1): the same PCIe + DDR4 shell with an **accelerator socket**, so your own design plugs in without touching the shell; an example accelerator, the PCIe DMA driver, a Python host library, build / program / deploy scripts and a bring-up guide |
+| [`catapult-v3-infra/`](catapult-v3-infra/README.md) | **Catapult v3 infrastructure** (Quartus Prime Pro 25.1): the same PCIe + DDR4 shell with an **accelerator socket**, so your own design plugs in without touching the shell; an example accelerator, the PCIe DMA driver, a Python host library and build / program scripts |
 
 Start with `catapult-v3-infra/` if you want to run your own logic on the card: replace the example accelerator by
 your module (same interfaces), build, program, and talk to it from the host in Python.
@@ -36,7 +36,7 @@ flowchart LR
   subgraph HOST["Host PC (Linux)"]
     JTAGD["jtagd<br/>(JTAG server)"]
     APP["host library<br/>(Python)"]
-    DRV["a10dma.ko<br/>/dev/a10dma0"]
+    DRV["cv3dma.ko<br/>/dev/cv3dma0"]
     MEM[("host memory")]
   end
   subgraph CARD["Catapult v3 card"]
@@ -69,8 +69,8 @@ flowchart LR
   from the host itself or from a build machine on the network (`quartus_pgm`). The FPGA configuration is volatile:
   after a power cycle the card loads whatever its flash holds, and a new design is programmed again over JTAG.
 - **Programming drops the PCIe link.** Unload the driver before programming and **reboot the host** afterwards: a PCIe
-  rescan does not bring this endpoint back. `catapult-v3-infra/scripts/` does the whole sequence (unload, program,
-  reboot, load, check).
+  rescan does not bring this endpoint back. `catapult-v3-infra/scripts/` does the steps around it (unload and
+  program, then after the reboot: load and check).
 
 ## Credits
 

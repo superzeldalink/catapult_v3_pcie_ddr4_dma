@@ -35,8 +35,8 @@ flowchart LR
 ```
 
 Building another accelerator into the socket: give it these interfaces in a Platform Designer component (copy
-`shell/ip/cv3_example_accel/cv3_example_accel_hw.tcl`), put its directory on `IP_SEARCH_PATHS` of the `.qsf`, and run
-`ACCEL=<component> shell/cv3_build.sh <name>`.
+`shell/ip/cv3_example_accel/cv3_example_accel_hw.tcl`) and run
+`ACCEL=<component> ACCEL_PATH=<its directory> shell/cv3_build.sh <name>`.
 
 ## Example accelerator registers (`cv3_example_accel`)
 

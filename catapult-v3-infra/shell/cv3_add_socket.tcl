@@ -4,7 +4,7 @@
 #   csr_ccb      PCIe BAR4 + 0x80000 (4 KiB) -> accel_0.csr, clock crossing PCIe -> core clock
 #   accel_X_ccb  every Avalon-MM master of accel_0 named m_ddr_X* (core clock) -> DDR4 channel X (EMIF user clock),
 #                X = a, b; several masters on one channel are arbitrated here
-#   accel_X_pipe pipeline stage in front of the EMIF
+#   accel_X_pipe pipeline stage, into the shell's pipeline stage in front of the EMIF (pipe_stage_ddr4X_dimm)
 #   accel_rst    core-clock reset: PCIe up, both DDR4 controllers calibrated, core PLL locked
 #   accel_msi    accel_0.irq -> one PCIe MSI per rising edge (cv3_msi: a write of the MSI data to the MSI address
 #                through the hard IP's TX slave; the hard IP's msi_intfc gives address, data and enables)
@@ -86,8 +86,11 @@ foreach x {a b} {
   if {$n == 0} { send_message warning "accel_0 has no master named m_ddr_${x}*: DDR4 channel $x unused by the socket" }
   add_connection accel_${x}_ccb.m0/accel_${x}_pipe.s0 avalon
   set_connection_parameter_value accel_${x}_ccb.m0/accel_${x}_pipe.s0 baseAddress 0x00000000
-  add_connection accel_${x}_pipe.m0/emif_ddr4_${x}.ctrl_amm_0 avalon
-  set_connection_parameter_value accel_${x}_pipe.m0/emif_ddr4_${x}.ctrl_amm_0 baseAddress 0x00000000
+  # into the shell's pipeline stage in front of the EMIF, not the EMIF itself: one master on the EMIF, so the
+  # arbitration between the DMA and the accelerator sits before a register (directly in front of the EMIF's PHY
+  # registers it missed timing)
+  add_connection accel_${x}_pipe.m0/pipe_stage_ddr4${x}_dimm.s0 avalon
+  set_connection_parameter_value accel_${x}_pipe.m0/pipe_stage_ddr4${x}_dimm.s0 baseAddress 0x00000000
 }
 # interrupt -> MSI (the hard IP's MSI conduit goes to accel_msi instead of the top level)
 if {[lsearch [get_interfaces] dut_msi_intfc] >= 0} { remove_interface dut_msi_intfc }
